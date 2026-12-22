@@ -1,5 +1,5 @@
 ////////////////////////////////////////////////////////////////
-//     Simple-Tiling – ENTERPRISE (GNOME Shell 40 non-ESM)    //
+//   Simple-Tiling – ENTERPRISE (GNOME Shell 40-41 non-ESM)   //
 //                     © 2025 domoel – MIT                    //
 ////////////////////////////////////////////////////////////////
 
@@ -251,9 +251,8 @@ class InteractionHandler {
 
 // ── TILER ────────────────────────────────────────────────
 class Tiler {
-    constructor(extension) {
-        this._extension          = extension;
-        this.settings            = this._extension.getSettings();
+    constructor() {
+        this.settings            = ExtensionUtils.getSettings();
 
         this.windows              = [];
         this.grabbedWindow        = null;
@@ -651,7 +650,7 @@ class Tiler {
 let tiler;
 
 function enable() {
-    tiler = new Tiler(ExtensionUtils.getCurrentExtension());
+    tiler = new Tiler();
     tiler.enable();
 }
 

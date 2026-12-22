@@ -1,89 +1,56 @@
-//////////////////////////////////////////////////////////////////
-//   Simple-Tiling – ENTERPRISE MENU (GNOME Shell 40 non-ESM)   //
-//                     © 2025 domoel – MIT                      //
-//////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////
+//  Simple-Tiling – ENTERPRISE MENU (GNOME Shell 40-41 non-ESM)  //
+//                     © 2025 domoel – MIT                       //
+///////////////////////////////////////////////////////////////////
 
 'use strict';
 
 // ── GLOBAL IMPORTS ────────────────────────────────────────
-const { Adw, Gio, Gtk } = imports.gi;
+// GNOME 40/41 show preferences in a plain GTK 4 window without
+// libadwaita, so this menu is built from GTK widgets only.
+const { Gio, Gtk } = imports.gi;
 const ExtensionUtils = imports.misc.extensionUtils;
-
 
 function init() {}
 
 function buildPrefsWidget() {
     const settings = ExtensionUtils.getSettings();
-    const page = new Adw.PreferencesPage();
+    const content = new Gtk.Box({
+        orientation: Gtk.Orientation.VERTICAL,
+        spacing: 12,
+        margin_top: 24,
+        margin_bottom: 24,
+        margin_start: 24,
+        margin_end: 24,
+    });
 
     // ── WINDOW GAPS ────────────────────────────────────────────
-    const groupGaps = new Adw.PreferencesGroup({
-        title: 'Window Gaps',
-        description: 'Adjust spacing between windows and screen edges.',
-    });
-    page.add(groupGaps);
+    const listGaps = addSection(content, 'Window Gaps',
+        'Adjust spacing between windows and screen edges.');
+    addRow(listGaps, 'Inner Gap', 'Space between tiled windows (pixels)',
+        spinButton(settings, 'inner-gap', 0, 100));
+    addRow(listGaps, 'Outer Gap (horizontal)', 'Left / right screen edges (pixels)',
+        spinButton(settings, 'outer-gap-horizontal', 0, 100));
+    addRow(listGaps, 'Outer Gap (vertical)', 'Top / bottom screen edges (pixels)',
+        spinButton(settings, 'outer-gap-vertical', 0, 100));
 
-    const rowInnerGap = new Adw.SpinRow({
-        title: 'Inner Gap',
-        subtitle: 'Space between tiled windows (pixels)',
-        adjustment: new Gtk.Adjustment({ lower: 0, upper: 100, step_increment: 1 }),
-    });
-    groupGaps.add(rowInnerGap);
-    settings.bind('inner-gap', rowInnerGap, 'value', Gio.SettingsBindFlags.DEFAULT);
+    // ── WINDOW BEHAVIOR ────────────────────────────────────────
+    const listBehavior = addSection(content, 'Window Behavior');
+    addRow(listBehavior, 'Master Window Width', 'Percentage of the work area (20–80 %)',
+        spinButton(settings, 'master-ratio', 20, 80, 5));
 
-    const rowOuterH = new Adw.SpinRow({
-        title: 'Outer Gap (horizontal)',
-        subtitle: 'Left / right screen edges (pixels)',
-        adjustment: new Gtk.Adjustment({ lower: 0, upper: 100, step_increment: 1 }),
+    const comboNewWindow = new Gtk.ComboBoxText();
+    comboNewWindow.append('stack', 'Stack Window (Default)');
+    comboNewWindow.append('master', 'Master Window');
+    comboNewWindow.set_active_id(settings.get_string('new-window-behavior'));
+    comboNewWindow.connect('changed', () => {
+        settings.set_string('new-window-behavior', comboNewWindow.get_active_id());
     });
-    groupGaps.add(rowOuterH);
-    settings.bind('outer-gap-horizontal', rowOuterH, 'value', Gio.SettingsBindFlags.DEFAULT);
-
-    const rowOuterV = new Adw.SpinRow({
-        title: 'Outer Gap (vertical)',
-        subtitle: 'Top / bottom screen edges (pixels)',
-        adjustment: new Gtk.Adjustment({ lower: 0, upper: 100, step_increment: 1 }),
-    });
-    groupGaps.add(rowOuterV);
-    settings.bind('outer-gap-vertical', rowOuterV, 'value', Gio.SettingsBindFlags.DEFAULT);
-
-    // ── WINDOW BEHAVIOR ────────────────────────────────────────────
-    const groupBehavior = new Adw.PreferencesGroup({ title: 'Window Behavior' });
-    page.add(groupBehavior);
-
-    const rowMasterRatio = new Adw.SpinRow({
-        title: 'Master Window Width',
-        subtitle: 'Percentage of the work area (20–80 %)',
-        adjustment: new Gtk.Adjustment({ lower: 20, upper: 80, step_increment: 5 }),
-    });
-    groupBehavior.add(rowMasterRatio);
-    settings.bind('master-ratio', rowMasterRatio, 'value', Gio.SettingsBindFlags.DEFAULT);
-
-    const rowNewWindow = new Adw.ComboRow({
-        title: 'Open new windows as',
-        subtitle: 'Whether a new window starts as Master or Stack',
-        model: new Gtk.StringList({
-            strings: ['Stack Window (Default)', 'Master Window'],
-        }),
-    });
-    groupBehavior.add(rowNewWindow);
-
-    const currentBehavior = settings.get_string('new-window-behavior');
-    rowNewWindow.selected = currentBehavior === 'master' ? 1 : 0;
-    rowNewWindow.connect('notify::selected', () => {
-        settings.set_string('new-window-behavior', rowNewWindow.selected === 1 ? 'master' : 'stack');
-    });
+    addRow(listBehavior, 'Open new windows as', 'Whether a new window starts as Master or Stack',
+        comboNewWindow);
 
     // ── KEYBINDINGS ────────────────────────────────────────────
-    const groupKeys = new Adw.PreferencesGroup({ title: 'Keybindings' });
-    page.add(groupKeys);
-
-    const rowKeys = new Adw.ActionRow({
-        title: 'Configure Shortcuts',
-        subtitle: 'Adjust all shortcuts in GNOME Keyboard settings.',
-    });
-    groupKeys.add(rowKeys);
-
+    const listKeys = addSection(content, 'Keybindings');
     const btnOpenKeyboard = new Gtk.Button({ label: 'Open Keyboard Settings' });
     btnOpenKeyboard.connect('clicked', () => {
         const appInfo = Gio.AppInfo.create_from_commandline(
@@ -91,55 +58,49 @@ function buildPrefsWidget() {
         );
         appInfo.launch([], null);
     });
-    rowKeys.add_suffix(btnOpenKeyboard);
-    rowKeys.set_activatable_widget(btnOpenKeyboard);
+    addRow(listKeys, 'Configure Shortcuts', 'Adjust all shortcuts in GNOME Keyboard settings.',
+        btnOpenKeyboard);
 
     // ── EXCEPTIONS ─────────────────────────────────────────────
-    const groupExceptions = new Adw.PreferencesGroup({
-        title: 'Exceptions',
-        description: 'Apps excluded from tiling. To detect an app automatically: click 🔍, then click on the target window. Or type the WM_CLASS (X11) / App ID (Wayland) manually. Values are matched case-insensitively.',
-    });
-    page.add(groupExceptions);
+    const listExceptions = addSection(content, 'Exceptions',
+        'Apps excluded from tiling. To detect an app automatically: click 🔍, then click on the target window. Or type the WM_CLASS (X11) / App ID (Wayland) manually. Values are matched case-insensitively.');
 
-    const addRow = new Adw.EntryRow({ title: 'Add exception…' });
     const detectBtn = new Gtk.Button({
         icon_name: 'edit-find-symbolic',
-        valign: Gtk.Align.CENTER,
-        css_classes: ['flat', 'circular'],
+        css_classes: ['flat'],
         tooltip_text: 'Detect last focused window',
     });
-    addRow.add_prefix(detectBtn);
-    const addBtn = new Gtk.Button({
-        icon_name: 'list-add-symbolic',
-        valign: Gtk.Align.CENTER,
-        css_classes: ['flat', 'circular'],
+    const addEntry = new Gtk.Entry({ placeholder_text: 'Add exception…', hexpand: true });
+    const addBtn = new Gtk.Button({ icon_name: 'list-add-symbolic', css_classes: ['flat'] });
+    const addBox = new Gtk.Box({
+        spacing: 6,
+        margin_top: 6,
+        margin_bottom: 6,
+        margin_start: 6,
+        margin_end: 6,
     });
-    addRow.add_suffix(addBtn);
+    addBox.append(detectBtn);
+    addBox.append(addEntry);
+    addBox.append(addBtn);
+    // The entry row stays last; exception rows are inserted above it.
+    listExceptions.append(new Gtk.ListBoxRow({ child: addBox, activatable: false }));
 
     const exceptionRows = [];
 
     const refreshExceptions = () => {
-        exceptionRows.forEach(r => groupExceptions.remove(r));
+        exceptionRows.forEach(r => listExceptions.remove(r));
         exceptionRows.length = 0;
-        groupExceptions.remove(addRow);
 
         for (const exc of settings.get_strv('exceptions')) {
-            const row = new Adw.ActionRow({ title: exc });
-            const btn = new Gtk.Button({
-                icon_name: 'list-remove-symbolic',
-                valign: Gtk.Align.CENTER,
-                css_classes: ['flat', 'circular'],
-            });
+            const btn = new Gtk.Button({ icon_name: 'list-remove-symbolic', css_classes: ['flat'] });
             btn.connect('clicked', () => {
                 settings.set_strv('exceptions',
                     settings.get_strv('exceptions').filter(e => e !== exc));
             });
-            row.add_suffix(btn);
-            groupExceptions.add(row);
+            const row = new Gtk.ListBoxRow({ child: rowBox(exc, null, btn), activatable: false });
+            listExceptions.insert(row, exceptionRows.length);
             exceptionRows.push(row);
         }
-
-        groupExceptions.add(addRow);
     };
 
     refreshExceptions();
@@ -148,27 +109,93 @@ function buildPrefsWidget() {
     detectBtn.connect('clicked', () => {
         settings.set_boolean('pick-mode', true);
         detectBtn.sensitive = false;
-        addRow.title = 'Click on a window…';
+        addEntry.placeholder_text = 'Click on a window…';
     });
 
     settings.connect('changed::pick-mode', () => {
         if (!settings.get_boolean('pick-mode')) {
             const appId   = settings.get_string('last-focused-app-id');
             const wmClass = settings.get_string('last-focused-wm-class');
-            addRow.text  = appId || wmClass;
-            addRow.title = 'Add exception…';
+            addEntry.text = appId || wmClass;
+            addEntry.placeholder_text = 'Add exception…';
             detectBtn.sensitive = true;
         }
     });
 
-    addBtn.connect('clicked', () => {
-        const val = addRow.text.trim().toLowerCase();
+    const doAdd = () => {
+        const val = addEntry.text.trim().toLowerCase();
         if (!val) return;
         const current = settings.get_strv('exceptions');
         if (!current.includes(val))
             settings.set_strv('exceptions', [...current, val]);
-        addRow.text = '';
-    });
+        addEntry.text = '';
+    };
+    addBtn.connect('clicked', doAdd);
+    addEntry.connect('activate', doAdd);
 
-    return page;
+    return new Gtk.ScrolledWindow({
+        child: content,
+        hscrollbar_policy: Gtk.PolicyType.NEVER,
+        propagate_natural_width: true,
+        propagate_natural_height: true,
+        max_content_height: 700,
+        vexpand: true,
+    });
+}
+
+function addSection(parent, title, description = null) {
+    parent.append(new Gtk.Label({
+        label: `<b>${title}</b>`,
+        use_markup: true,
+        xalign: 0,
+        margin_top: 12,
+    }));
+    if (description) {
+        parent.append(new Gtk.Label({
+            label: description,
+            xalign: 0,
+            wrap: true,
+            max_width_chars: 60,
+            css_classes: ['dim-label'],
+        }));
+    }
+    const list = new Gtk.ListBox({ selection_mode: Gtk.SelectionMode.NONE });
+    parent.append(new Gtk.Frame({ child: list }));
+    return list;
+}
+
+function rowBox(title, subtitle, widget) {
+    const labels = new Gtk.Box({
+        orientation: Gtk.Orientation.VERTICAL,
+        hexpand: true,
+        valign: Gtk.Align.CENTER,
+    });
+    labels.append(new Gtk.Label({ label: title, xalign: 0 }));
+    if (subtitle)
+        labels.append(new Gtk.Label({ label: subtitle, xalign: 0, wrap: true, css_classes: ['dim-label'] }));
+    widget.valign = Gtk.Align.CENTER;
+    const box = new Gtk.Box({
+        spacing: 12,
+        margin_top: 8,
+        margin_bottom: 8,
+        margin_start: 12,
+        margin_end: 12,
+    });
+    box.append(labels);
+    box.append(widget);
+    return box;
+}
+
+function addRow(list, title, subtitle, widget) {
+    const row = new Gtk.ListBoxRow({ child: rowBox(title, subtitle, widget), activatable: false });
+    list.append(row);
+    return row;
+}
+
+function spinButton(settings, key, lower, upper, step = 1) {
+    const spin = new Gtk.SpinButton({
+        adjustment: new Gtk.Adjustment({ lower, upper, step_increment: step }),
+    });
+    settings.bind(key, spin, 'value', Gio.SettingsBindFlags.DEFAULT);
+    return spin;
 }

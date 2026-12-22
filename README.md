@@ -72,8 +72,8 @@ The repository includes a Makefile that produces ready-to-install ZIP packages f
 
    ```bash
    make install-legacy        # GNOME Shell 3.38
-   make install-enterprise    # GNOME Shell 40
-   make install-interim       # GNOME Shell 41 – 44
+   make install-enterprise    # GNOME Shell 40 – 41
+   make install-interim       # GNOME Shell 42 – 44
    make install-modern        # GNOME Shell 45+
    ```
 

@@ -1,17 +1,14 @@
 ///////////////////////////////////////////////////////////////
-//      Simple‑Tiling – INTERIM (GNOME Shell 41 - 44)         //
+//      Simple‑Tiling – INTERIM (GNOME Shell 42 - 44)         //
 //               © 2025 domoel – MIT                         //
 /////////////////////////////////////////////////////////////
 
 
 // ── GLOBAL IMPORTS ────────────────────────────────────────
-import Meta              from 'gi://Meta';
-import Shell             from 'gi://Shell';
-import Gio               from 'gi://Gio';
-import GLib              from 'gi://GLib';
-import Clutter           from 'gi://Clutter';
-import { Extension }     from 'resource:///org/gnome/shell/extensions/js/extensions/extension.js';
-import * as Main         from 'resource:///org/gnome/shell/ui/main.js';
+// GNOME 42–44 load extensions as scripts, not ES modules.
+const { Meta, Shell, Gio, GLib, Clutter } = imports.gi;
+const Main = imports.ui.main;
+const ExtensionUtils = imports.misc.extensionUtils;
 
 // ── CONST ────────────────────────────────────────────
 // Built-in shortcuts that collide with the default swap bindings
@@ -251,9 +248,8 @@ class InteractionHandler {
 
 // ── TILER ────────────────────────────────────────────────
 class Tiler {
-    constructor(extension) {
-        this._extension       = extension;
-        this.settings         = this._extension.getSettings();
+    constructor() {
+        this.settings         = ExtensionUtils.getSettings();
 
         this.windows            = [];
         this.grabbedWindow      = null;
@@ -664,9 +660,9 @@ class Tiler {
 }
 
 // ── EXTENSION‑WRAPPER ───────────────────────────────────
-export default class InterimExtension extends Extension {
+class InterimExtension {
     enable() {
-        this.tiler = new Tiler(this);
+        this.tiler = new Tiler();
         this.tiler.enable();
     }
 
@@ -676,4 +672,8 @@ export default class InterimExtension extends Extension {
             this.tiler = null;
         }
     }
+}
+
+function init() {
+    return new InterimExtension();
 }

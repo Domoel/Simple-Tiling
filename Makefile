@@ -3,8 +3,8 @@
 #
 #  make build               → Erzeugt alle vier Versionen als Archivdatei
 #  make build-legacy        → Erzeugt Legacy-ZIP (Shell 3.38)
-#  make build-enterprise    → Erzeugt Enterprise-ZIP (Shell 40)
-#  make build-interim       → Erzeugt Interim-ZIP (Shell 41-44)
+#  make build-enterprise    → Erzeugt Enterprise-ZIP (Shell 40-41)
+#  make build-interim       → Erzeugt Interim-ZIP (Shell 42-44)
 #  make build-modern        → Erzeugt Modern-ZIP (Shell 45+)
 #  make build-appstore      → Erzeugt alle vier Store-ZIPs (Dateien direkt im Root, kein Unterordner)
 #  make install-legacy      → Installiert Legacy Extension
