@@ -10,6 +10,76 @@ import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 import { ExtensionPreferences, gettext as _ } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+const KEYBINDINGS = [
+    ['swap-master-window', 'Swap with master'],
+    ['swap-left-window',   'Swap with window to the left'],
+    ['swap-right-window',  'Swap with window to the right'],
+    ['swap-up-window',     'Swap with window above'],
+    ['swap-down-window',   'Swap with window below'],
+    ['focus-left',         'Focus window to the left'],
+    ['focus-right',        'Focus window to the right'],
+    ['focus-up',           'Focus window above'],
+    ['focus-down',         'Focus window below'],
+    ['toggle-tiling',      'Toggle tiling on/off'],
+    ['float-window',       'Float / unfloat focused window'],
+    ['toggle-monocle',     'Toggle monocle mode'],
+    ['monocle-next',       'Monocle: next window'],
+    ['monocle-prev',       'Monocle: previous window'],
+];
+
+// Button showing the shortcut stored under `key`; a click lets the user record a new one.
+function shortcutButton(settings, key, title) {
+    const label = new Gtk.ShortcutLabel({ disabled_text: 'Disabled' });
+    const sync = () => {
+        label.accelerator = settings.get_strv(key)[0] ?? '';
+    };
+    sync();
+    settings.connect(`changed::${key}`, sync);
+
+    const button = new Gtk.Button({ child: label, css_classes: ['flat'], valign: Gtk.Align.CENTER });
+    button.connect('clicked', () => recordShortcut(button, settings, key, title));
+    return button;
+}
+
+function recordShortcut(parent, settings, key, title) {
+    const dialog = new Gtk.Window({
+        title,
+        modal: true,
+        resizable: false,
+        transient_for: parent.get_root(),
+    });
+    dialog.set_child(new Gtk.Label({
+        label: 'Press the new shortcut.\nEsc cancels, Backspace disables the shortcut.',
+        justify: Gtk.Justification.CENTER,
+        margin_top: 24,
+        margin_bottom: 24,
+        margin_start: 24,
+        margin_end: 24,
+    }));
+
+    const controller = new Gtk.EventControllerKey();
+    controller.connect('key-pressed', (_c, keyval, _keycode, state) => {
+        let mods = state & Gtk.accelerator_get_default_mod_mask();
+        // Super is often reported together with Hyper or Meta; keep only Super.
+        if (mods & Gdk.ModifierType.SUPER_MASK)
+            mods &= ~(Gdk.ModifierType.HYPER_MASK | Gdk.ModifierType.META_MASK);
+        if (!mods && keyval === Gdk.KEY_Escape) {
+            dialog.close();
+        } else if (!mods && keyval === Gdk.KEY_BackSpace) {
+            settings.set_strv(key, []);
+            dialog.close();
+        } else if (Gtk.accelerator_valid(keyval, mods) && (mods & ~Gdk.ModifierType.SHIFT_MASK)) {
+            // A modifier other than Shift is required, so a global
+            // shortcut can never swallow normal typing.
+            settings.set_strv(key, [Gtk.accelerator_name(Gdk.keyval_to_lower(keyval), mods)]);
+            dialog.close();
+        }
+        return Gdk.EVENT_STOP;
+    });
+    dialog.add_controller(controller);
+    dialog.present();
+}
+
 export default class SimpleTilingPrefs extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -122,24 +192,19 @@ export default class SimpleTilingPrefs extends ExtensionPreferences {
             settings.bind('focus-border-enabled', row, 'sensitive', Gio.SettingsBindFlags.GET);
 
         // ── KEYBINDINGS ────────────────────────────────────────────
-        const groupKeys = new Adw.PreferencesGroup({ title: 'Keybindings' });
+        const groupKeys = new Adw.PreferencesGroup({
+            title: 'Keybindings',
+            description: 'Click a shortcut to change it. Esc cancels, Backspace disables the shortcut.',
+        });
         page.add(groupKeys);
 
-        const rowKeys = new Adw.ActionRow({
-            title: 'Configure Shortcuts',
-            subtitle: 'Adjust all shortcuts in GNOME Keyboard settings.',
-        });
-        groupKeys.add(rowKeys);
-
-        const btnOpenKeyboard = new Gtk.Button({ label: 'Open Keyboard Settings' });
-        btnOpenKeyboard.connect('clicked', () => {
-            const appInfo = Gio.AppInfo.create_from_commandline(
-                'gnome-control-center keyboard', null, Gio.AppInfoCreateFlags.NONE
-            );
-            appInfo.launch([], null);
-        });
-        rowKeys.add_suffix(btnOpenKeyboard);
-        rowKeys.set_activatable_widget(btnOpenKeyboard);
+        for (const [key, title] of KEYBINDINGS) {
+            const row = new Adw.ActionRow({ title });
+            const button = shortcutButton(settings, key, title);
+            row.add_suffix(button);
+            row.set_activatable_widget(button);
+            groupKeys.add(row);
+        }
 
         // ── EXCEPTIONS ─────────────────────────────────────────────
         const groupExceptions = new Adw.PreferencesGroup({

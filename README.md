@@ -95,11 +95,13 @@ The repository includes a Makefile that produces ready-to-install ZIP packages f
 
 #### Keyboard Shortcuts
 
-All keyboard shortcuts are configured in GNOME Settings:
+All keyboard shortcuts are configured in the Simple Tiling preferences window, in the **Keybindings** section:
 
-1. Open **Settings → Keyboard → View and Customize Shortcuts**.
-2. Scroll to the **Custom Shortcuts** section.
-3. All Simple Tiling shortcuts are listed there.
+1. Click the shortcut you want to change.
+2. Press the new key combination. It needs a modifier other than `Shift` (e.g. `Super`, `Ctrl` or `Alt`).
+3. Press `Esc` to cancel, or `Backspace` to disable the shortcut.
+
+A combination that GNOME Shell already uses may be caught by the shell before the preferences window sees it; pick a free combination in that case.
 
 | Action | Default |
 |---|---|
