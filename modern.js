@@ -9,7 +9,6 @@ import Meta            from 'gi://Meta';
 import Shell           from 'gi://Shell';
 import Gio             from 'gi://Gio';
 import GLib            from 'gi://GLib';
-import Clutter         from 'gi://Clutter';
 import { Extension }   from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main       from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -51,26 +50,6 @@ function winIsMaximized(win) {
 function winUnmaximize(win) {
     if (typeof win.is_maximized === 'function') win.unmaximize();
     else win['unmaximize'](Meta['MaximizeFlags']['BOTH']);
-}
-
-// ── HELPER‑FUNCTION ────────────────────────────────────────
-function getPointerXY() {
-    if (global.get_pointer) {
-        const [x, y] = global.get_pointer();
-        return [x, y];
-    }
-
-    const ev = Clutter.get_current_event();
-    if (ev) {
-        const coords = ev.get_coords();
-        if (Array.isArray(coords)) 
-            return coords;
-    }
-
-    const device = Clutter.get_default_backend()
-                          .get_default_seat()
-                          .get_pointer();
-    return device ? device.get_position() : [0, 0];
 }
 
 // ── INTERACTIONHANDLER ───────────────────────────────────
@@ -238,7 +217,7 @@ class InteractionHandler {
     }
 
     _findTargetUnderPointer(exclude) {
-        const [x,y] = getPointerXY();
+        const [x,y] = global.get_pointer();
         const wins = global.get_window_actors()
                            .map(a=>a.meta_window)
                            .filter(w=>w && w!==exclude &&

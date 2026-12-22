@@ -26,7 +26,7 @@ A lightweight, opinionated, and automatic tiling window manager for GNOME Shell
 
 Simple Tiling is a GNOME Shell extension for users who want a clean, predictable, and automatic tiling layout without the complexity of larger, more feature-heavy tiling extensions. It is designed to be simple to configure and intuitive to use, focusing on a core set of essential tiling features.
 
-The extension supports **GNOME Shell 3.38 through 49** across four dedicated builds and runs on both **X11 and Wayland**.
+The extension supports **GNOME Shell 3.38 through 51** across four dedicated builds and runs on both **X11 and Wayland**.
 
 ## Features
 
@@ -48,7 +48,7 @@ The extension supports **GNOME Shell 3.38 through 49** across four dedicated bui
 
 ## Requirements
 
-* **GNOME Shell Version:** **3.38 – 49**
+* **GNOME Shell Version:** **3.38 – 51**
 * **Session Type:** **X11 and Wayland** (fully supported)
 * **Monitor Setup:** Single and multi-monitor setups supported.
 
