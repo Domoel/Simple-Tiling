@@ -14,7 +14,14 @@ const ExtensionUtils = imports.misc.extensionUtils;
 
 const Me = ExtensionUtils.getCurrentExtension();
 const SCHEMA_NAME = "org.gnome.shell.extensions.simple-tiling.domoel";
-const WM_SCHEMA = "org.gnome.desktop.wm.keybindings";
+
+// Built-in shortcuts that collide with the default swap bindings
+// (<Super>Left/Right/Up/Down). The half-tiling keys belong to Mutter,
+// the maximize keys to the GNOME desktop schema.
+const WM_SHORTCUT_OVERRIDES = [
+    ["org.gnome.mutter.keybindings",     ["toggle-tiled-left", "toggle-tiled-right"]],
+    ["org.gnome.desktop.wm.keybindings", ["maximize", "unmaximize", "toggle-maximized"]],
+];
 
 const TILING_DELAY_MS = 20;   // Change Tiling Window Delay
 const CENTERING_DELAY_MS = 5; // Change Centered Window Delay
@@ -41,21 +48,14 @@ class InteractionHandler {
     constructor(tiler) {
         this.tiler = tiler;
         this._settings = ExtensionUtils.getSettings(SCHEMA_NAME);
-        this._wmSettings = new Gio.Settings({ schema: WM_SCHEMA });
-        this._wmKeysToDisable = [];
-        this._savedWmShortcuts = {};
+        this._wmOverrides = [];
         this._grabOpIds = [];
         this._settingsChangedId = null;
         this._onSettingsChanged = this._onSettingsChanged.bind(this);
-        this._prepareWmShortcuts();
     }
 
     enable() {
-        if (this._wmKeysToDisable.length) {
-            this._wmKeysToDisable.forEach((key) =>
-                this._wmSettings.set_value(key, new GLib.Variant("as", []))
-            );
-        }
+        this._overrideWmShortcuts();
         this._bindAllShortcuts();
         this._settingsChangedId = this._settings.connect(
             "changed",
@@ -77,11 +77,7 @@ class InteractionHandler {
     }
 
     disable() {
-        if (this._wmKeysToDisable.length) {
-            this._wmKeysToDisable.forEach((key) =>
-                this._wmSettings.set_value(key, this._savedWmShortcuts[key])
-            );
-        }
+        this._restoreWmShortcuts();
         this._unbindAllShortcuts();
         if (this._settingsChangedId) {
             this._settings.disconnect(this._settingsChangedId);
@@ -89,8 +85,7 @@ class InteractionHandler {
         }
         this._grabOpIds.forEach((id) => global.display.disconnect(id));
         this._grabOpIds = [];
-        this._wmSettings = null;
-        this._settings   = null;
+        this._settings  = null;
     }
 
     _bind(key, callback) {
@@ -115,25 +110,46 @@ class InteractionHandler {
         this._bindAllShortcuts();
     }
     
-    _prepareWmShortcuts() {
-        const schema = this._wmSettings.settings_schema;
-        if (!schema) return;
-        const keys = [];
-        if (schema.has_key("toggle-tiled-left"))
-            keys.push("toggle-tiled-left", "toggle-tiled-right");
-        else if (schema.has_key("tile-left"))
-            keys.push("tile-left", "tile-right");
-        if (schema.has_key("toggle-maximized")) keys.push("toggle-maximized");
-        else {
-            if (schema.has_key("maximize")) keys.push("maximize");
-            if (schema.has_key("unmaximize")) keys.push("unmaximize");
+    _overrideWmShortcuts() {
+        // The originals live in our own settings: GNOME Shell does not call
+        // disable() on logout, so they have to outlive the session.
+        const backup = this._settings.get_value("wm-shortcut-backup").deepUnpack();
+        const source = Gio.SettingsSchemaSource.get_default();
+        this._wmOverrides = [];
+        for (const [schemaId, keys] of WM_SHORTCUT_OVERRIDES) {
+            // Look the schema up first: creating Gio.Settings for a
+            // missing schema aborts the whole shell.
+            const schema = source.lookup(schemaId, true);
+            if (!schema) continue;
+            const settings = new Gio.Settings({ settings_schema: schema });
+            for (const key of keys) {
+                if (!schema.has_key(key)) continue;
+                const id = `${schemaId}/${key}`;
+                const current = settings.get_strv(key);
+                // Empty with a backup = our own override from a session that
+                // ended without disable(); keep the backup in that case.
+                // An empty backup means "restore the default".
+                if (current.length || !(id in backup))
+                    backup[id] = settings.get_user_value(key) ? current : [];
+                settings.set_strv(key, []);
+                this._wmOverrides.push({ settings, key, id });
+            }
         }
-        if (keys.length) {
-            this._wmKeysToDisable = keys;
-            keys.forEach(
-                (key) => (this._savedWmShortcuts[key] = this._wmSettings.get_value(key))
-            );
+        this._settings.set_value("wm-shortcut-backup", new GLib.Variant("a{sas}", backup));
+    }
+
+    _restoreWmShortcuts() {
+        const backup = this._settings.get_value("wm-shortcut-backup").deepUnpack();
+        for (const { settings, key, id } of this._wmOverrides) {
+            const saved = backup[id] || [];
+            delete backup[id];
+            // Keep shortcuts the user changed while the extension was active.
+            if (settings.get_strv(key).length) continue;
+            if (saved.length) settings.set_strv(key, saved);
+            else settings.reset(key);
         }
+        this._settings.set_value("wm-shortcut-backup", new GLib.Variant("a{sas}", backup));
+        this._wmOverrides = [];
     }
 
     _focusInDirection(direction) {
@@ -390,6 +406,7 @@ class Tiler {
     }
 
     _onSettingsChanged(key) {
+        if (key === "wm-shortcut-backup") return;   // owned by InteractionHandler
         this._innerGap           = this._settings.get_int("inner-gap");
         this._outerGapVertical   = this._settings.get_int("outer-gap-vertical");
         this._outerGapHorizontal = this._settings.get_int("outer-gap-horizontal");

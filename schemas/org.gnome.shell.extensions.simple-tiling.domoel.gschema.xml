@@ -86,6 +86,12 @@
       <summary>Focus the previous window in monocle mode.</summary>
     </key>
 
+    <key name="wm-shortcut-backup" type="a{sas}">
+      <default>{}</default>
+      <summary>Built-in shortcuts turned off by the extension (internal).</summary>
+      <description>Original values of the GNOME shortcuts that collide with the swap bindings, keyed by "schema-id/key". Restored when the extension is disabled.</description>
+    </key>
+
     <key name="pick-mode" type="b">
       <default>false</default>
       <summary>When true, the extension captures the next focused window for the exceptions picker.</summary>

@@ -111,6 +111,8 @@ All keyboard shortcuts are configured in GNOME Settings:
 | Monocle: next window | *(unset)* |
 | Monocle: previous window | *(unset)* |
 
+While Simple Tiling is enabled, GNOME's built-in shortcuts for half-screen tiling (`Super + ←/→`) and maximizing (`Super + ↑/↓`, `Alt + F10`) are turned off so they don't override the swap shortcuts. Your previous settings are restored when the extension is disabled.
+
 #### Exceptions
 
 Applications excluded from tiling are managed directly in the Simple Tiling preferences window — no file editing required.
