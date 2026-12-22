@@ -10,13 +10,27 @@ const Main = imports.ui.main;
 const ExtensionUtils = imports.misc.extensionUtils;
 
 // ── CONST ────────────────────────────────────────────
-// Built-in shortcuts that collide with the default swap bindings
-// (<Super>Left/Right/Up/Down). The half-tiling keys belong to Mutter,
-// the maximize keys to the GNOME desktop schema.
-const WM_SHORTCUT_OVERRIDES = [
+// GNOME's own shortcuts on the keys of the default swap bindings
+// (<Super>Left/Right/Up/Down). The half-tiling keys belong to Mutter, the
+// maximize keys to the GNOME desktop schema. They are only turned off while
+// one of our shortcuts uses the same keys.
+const COLLIDING_WM_SHORTCUTS = [
     ['org.gnome.mutter.keybindings',     ['toggle-tiled-left', 'toggle-tiled-right']],
     ['org.gnome.desktop.wm.keybindings', ['maximize', 'unmaximize', 'toggle-maximized']],
 ];
+
+// "<Ctrl><Super>Left" and "<Super><Primary>left" name the same shortcut.
+const MODIFIER_ALIASES = { ctrl: 'control', primary: 'control', mod1: 'alt', mod4: 'super' };
+
+function normalizeAccel(accel) {
+    const mods = [];
+    const key = accel.replace(/<([^>]+)>/g, (_m, mod) => {
+        mod = mod.toLowerCase();
+        mods.push(MODIFIER_ALIASES[mod] ?? mod);
+        return '';
+    });
+    return [...new Set(mods)].sort().concat(key.toLowerCase()).join('+');
+}
 
 const BORDER_COLOR_RE      = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i;
 const DEFAULT_BORDER_COLOR = '#3584e4';
@@ -61,13 +75,14 @@ class InteractionHandler {
     constructor(tiler) {
         this.tiler              = tiler;
         this._settings          = this.tiler.settings;
-        this._wmOverrides       = [];
+        this._wmKeys            = [];
         this._grabOpIds         = [];
         this._settingsChangedId = null;
     }
 
     enable() {
-        this._overrideWmShortcuts();
+        this._loadWmShortcutKeys();
+        this._syncWmShortcuts();
         this._bindAllShortcuts();
         this._settingsChangedId =
             this._settings.connect('changed', (_s, key) => {
@@ -111,33 +126,64 @@ class InteractionHandler {
     _unbindAllShortcuts() { for (const k in KEYBINDINGS) Main.wm.removeKeybinding(k); }
 
     _onSettingsChanged() {
+        this._syncWmShortcuts();
         this._unbindAllShortcuts();
         this._bindAllShortcuts();
     }
 
-    _overrideWmShortcuts() {
-        // The originals live in our own settings: GNOME Shell does not call
-        // disable() on logout, so they have to outlive the session.
-        const backup = this._settings.get_value('wm-shortcut-backup').deepUnpack();
+    // Finds the GNOME shortcuts that may collide with ours. Creating
+    // Gio.Settings for a missing schema aborts the whole shell, so look
+    // the schema up first.
+    _loadWmShortcutKeys() {
         const source = Gio.SettingsSchemaSource.get_default();
-        this._wmOverrides = [];
-        for (const [schemaId, keys] of WM_SHORTCUT_OVERRIDES) {
-            // Look the schema up first: creating Gio.Settings for a
-            // missing schema aborts the whole shell.
+        this._wmKeys = [];
+        for (const [schemaId, keys] of COLLIDING_WM_SHORTCUTS) {
             const schema = source.lookup(schemaId, true);
             if (!schema) continue;
             const settings = new Gio.Settings({ settings_schema: schema });
-            for (const key of keys) {
-                if (!schema.has_key(key)) continue;
-                const id = `${schemaId}/${key}`;
-                const current = settings.get_strv(key);
-                // Empty with a backup = our own override from a session that
-                // ended without disable(); keep the backup in that case.
-                // An empty backup means "restore the default".
-                if (current.length || !(id in backup))
-                    backup[id] = settings.get_user_value(key) ? current : [];
+            for (const key of keys.filter(k => schema.has_key(k)))
+                this._wmKeys.push({ settings, key, id: `${schemaId}/${key}` });
+        }
+    }
+
+    // Turns off the GNOME shortcuts that use the same keys as one of ours and
+    // gives back those that no longer do. The originals live in our own
+    // settings: GNOME Shell does not call disable() on logout, so they have
+    // to outlive the session. An empty backup means "restore the default".
+    _syncWmShortcuts() {
+        // Up to 8.3, toggle-maximized (<Alt>F10) was always turned off and the
+        // original was lost when a session ended without disable(). Reset it
+        // once, on the first run of a version that keeps a backup.
+        if (this._settings.get_user_value('wm-shortcut-backup') === null) {
+            for (const { settings, key } of this._wmKeys) {
+                if (key === 'toggle-maximized' && settings.get_user_value(key) &&
+                    !settings.get_strv(key).length)
+                    settings.reset(key);
+            }
+        }
+
+        const ours = new Set(Object.keys(KEYBINDINGS)
+            .flatMap(k => this._settings.get_strv(k))
+            .map(normalizeAccel));
+        const collides = accels => accels.some(a => ours.has(normalizeAccel(a)));
+        const backup = this._settings.get_value('wm-shortcut-backup').deepUnpack();
+
+        for (const { settings, key, id } of this._wmKeys) {
+            const current = settings.get_strv(key);
+            // Changed by the user while it was turned off: their value wins.
+            if (id in backup && current.length)
+                delete backup[id];
+
+            if (id in backup) {
+                const original = backup[id].length
+                    ? backup[id] : settings.get_default_value(key).deepUnpack();
+                if (!collides(original)) {
+                    this._restoreWmKey(settings, key, backup[id]);
+                    delete backup[id];
+                }
+            } else if (collides(current)) {
+                backup[id] = settings.get_user_value(key) ? current : [];
                 settings.set_strv(key, []);
-                this._wmOverrides.push({ settings, key, id });
             }
         }
         this._settings.set_value('wm-shortcut-backup', new GLib.Variant('a{sas}', backup));
@@ -145,16 +191,20 @@ class InteractionHandler {
 
     _restoreWmShortcuts() {
         const backup = this._settings.get_value('wm-shortcut-backup').deepUnpack();
-        for (const { settings, key, id } of this._wmOverrides) {
-            const saved = backup[id] ?? [];
-            delete backup[id];
+        for (const { settings, key, id } of this._wmKeys) {
+            if (!(id in backup)) continue;
             // Keep shortcuts the user changed while the extension was active.
-            if (settings.get_strv(key).length) continue;
-            if (saved.length) settings.set_strv(key, saved);
-            else settings.reset(key);
+            if (!settings.get_strv(key).length)
+                this._restoreWmKey(settings, key, backup[id]);
+            delete backup[id];
         }
         this._settings.set_value('wm-shortcut-backup', new GLib.Variant('a{sas}', backup));
-        this._wmOverrides = [];
+        this._wmKeys = [];
+    }
+
+    _restoreWmKey(settings, key, saved) {
+        if (saved.length) settings.set_strv(key, saved);
+        else settings.reset(key);
     }
 
     _focusInDirection(direction) {

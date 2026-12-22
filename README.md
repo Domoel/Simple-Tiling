@@ -114,7 +114,7 @@ A combination that GNOME Shell already uses may be caught by the shell before th
 | Monocle: next window | *(unset)* |
 | Monocle: previous window | *(unset)* |
 
-While Simple Tiling is enabled, GNOME's built-in shortcuts for half-screen tiling (`Super + ←/→`) and maximizing (`Super + ↑/↓`, `Alt + F10`) are turned off so they don't override the swap shortcuts. Your previous settings are restored when the extension is disabled.
+GNOME has its own shortcuts on some of these keys: half-screen tiling (`Super + ←/→`) and maximize / unmaximize (`Super + ↑/↓`). While a Simple Tiling shortcut uses the same keys, the GNOME shortcut is turned off so it can't override Simple Tiling. If you move the swap shortcuts to other keys, the GNOME shortcuts work again right away. Your previous settings are restored when the extension is disabled.
 
 #### Active Window Border
 
