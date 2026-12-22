@@ -15,7 +15,7 @@
 ###############################################################################
 
 UUID     := simple-tiling@domoel
-VERSION  := 8.3
+VERSION  := 8.4
 EXTDIR   := $(HOME)/.local/share/gnome-shell/extensions
 
 COMMON_FILES     := schemas exceptions.txt locale *.css README.md LICENSE
