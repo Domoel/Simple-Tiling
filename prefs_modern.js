@@ -5,6 +5,7 @@
 
 // ── GLOBAL IMPORTS ────────────────────────────────────────
 import Adw from 'gi://Adw';
+import Gdk from 'gi://Gdk';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 import { ExtensionPreferences, gettext as _ } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
@@ -74,6 +75,51 @@ export default class SimpleTilingPrefs extends ExtensionPreferences {
             const newVal = rowNewWindow.selected === 1 ? 'master' : 'stack';
             settings.set_string('new-window-behavior', newVal);
         });
+
+        // ── ACTIVE WINDOW BORDER ───────────────────────────────────
+        const groupBorder = new Adw.PreferencesGroup({
+            title: 'Active Window Border',
+            description: 'Highlight the focused tiled or floating window with a colored border.',
+        });
+        page.add(groupBorder);
+
+        const rowBorderEnabled = new Adw.SwitchRow({ title: 'Show Active Window Border' });
+        groupBorder.add(rowBorderEnabled);
+        settings.bind('focus-border-enabled', rowBorderEnabled, 'active', Gio.SettingsBindFlags.DEFAULT);
+
+        const rowBorderWidth = new Adw.SpinRow({
+            title: 'Border Width',
+            subtitle: 'Thickness of the border (pixels)',
+            adjustment: new Gtk.Adjustment({ lower: 1, upper: 20, step_increment: 1 }),
+        });
+        groupBorder.add(rowBorderWidth);
+        settings.bind('focus-border-width', rowBorderWidth, 'value', Gio.SettingsBindFlags.DEFAULT);
+
+        const rowBorderRadius = new Adw.SpinRow({
+            title: 'Corner Radius',
+            subtitle: 'Match the rounded corners of your windows (0 = square)',
+            adjustment: new Gtk.Adjustment({ lower: 0, upper: 30, step_increment: 1 }),
+        });
+        groupBorder.add(rowBorderRadius);
+        settings.bind('focus-border-radius', rowBorderRadius, 'value', Gio.SettingsBindFlags.DEFAULT);
+
+        const rowBorderColor = new Adw.ActionRow({ title: 'Border Color' });
+        const btnBorderColor = new Gtk.ColorDialogButton({
+            dialog: new Gtk.ColorDialog({ with_alpha: true }),
+            valign: Gtk.Align.CENTER,
+        });
+        const borderRgba = new Gdk.RGBA();
+        if (borderRgba.parse(settings.get_string('focus-border-color')))
+            btnBorderColor.rgba = borderRgba;
+        btnBorderColor.connect('notify::rgba', () => {
+            settings.set_string('focus-border-color', btnBorderColor.rgba.to_string());
+        });
+        rowBorderColor.add_suffix(btnBorderColor);
+        rowBorderColor.set_activatable_widget(btnBorderColor);
+        groupBorder.add(rowBorderColor);
+
+        for (const row of [rowBorderWidth, rowBorderRadius, rowBorderColor])
+            settings.bind('focus-border-enabled', row, 'sensitive', Gio.SettingsBindFlags.GET);
 
         // ── KEYBINDINGS ────────────────────────────────────────────
         const groupKeys = new Adw.PreferencesGroup({ title: 'Keybindings' });

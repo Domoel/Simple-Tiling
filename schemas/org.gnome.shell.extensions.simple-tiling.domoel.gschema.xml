@@ -65,6 +65,27 @@
       <summary>Width of the master window as a percentage of the work area.</summary>
     </key>
 
+    <key name="focus-border-enabled" type="b">
+      <default>false</default>
+      <summary>Draw a border around the focused window.</summary>
+      <description>Highlights the focused tiled or floating window with a colored border.</description>
+    </key>
+    <key name="focus-border-width" type="i">
+      <range min="1" max="20"/>
+      <default>3</default>
+      <summary>Width of the active window border in pixels.</summary>
+    </key>
+    <key name="focus-border-color" type="s">
+      <default>'#3584e4'</default>
+      <summary>Color of the active window border.</summary>
+      <description>A CSS color: #rrggbb, rgb(r,g,b) or rgba(r,g,b,a).</description>
+    </key>
+    <key name="focus-border-radius" type="i">
+      <range min="0" max="30"/>
+      <default>12</default>
+      <summary>Corner radius of the focused window in pixels (0 = square border).</summary>
+    </key>
+
     <key name="toggle-tiling" type="as">
       <default>[]</default>
       <summary>Toggle tiling on/off.</summary>

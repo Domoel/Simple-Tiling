@@ -8,7 +8,7 @@
 // ── GLOBAL IMPORTS ────────────────────────────────────────
 // GNOME 42–44 ship libadwaita 1.1–1.3: Adw.SpinRow and Adw.SwitchRow (1.4)
 // and Adw.EntryRow (1.2) are not available, so those rows use plain widgets.
-const { Adw, Gio, Gtk } = imports.gi;
+const { Adw, Gdk, Gio, Gtk } = imports.gi;
 const ExtensionUtils = imports.misc.extensionUtils;
 
 function init() {}
@@ -49,6 +49,37 @@ function fillPreferencesWindow(window) {
     rowNewWindow.connect('notify::selected', () => {
         settings.set_string('new-window-behavior', rowNewWindow.selected === 1 ? 'master' : 'stack');
     });
+
+    // ── ACTIVE WINDOW BORDER ───────────────────────────────────
+    const groupBorder = new Adw.PreferencesGroup({
+        title: 'Active Window Border',
+        description: 'Highlight the focused tiled or floating window with a colored border.',
+    });
+    page.add(groupBorder);
+
+    const rowBorderEnabled = new Adw.ActionRow({ title: 'Show Active Window Border' });
+    const swBorderEnabled = new Gtk.Switch({ valign: Gtk.Align.CENTER });
+    rowBorderEnabled.add_suffix(swBorderEnabled);
+    rowBorderEnabled.set_activatable_widget(swBorderEnabled);
+    groupBorder.add(rowBorderEnabled);
+    settings.bind('focus-border-enabled', swBorderEnabled, 'active', Gio.SettingsBindFlags.DEFAULT);
+
+    const rowBorderColor = new Adw.ActionRow({ title: 'Border Color' });
+    const btnBorderColor = colorButton(settings, 'focus-border-color');
+    rowBorderColor.add_suffix(btnBorderColor);
+    rowBorderColor.set_activatable_widget(btnBorderColor);
+
+    const borderRows = [
+        spinRow(settings, 'focus-border-width', 'Border Width',
+            'Thickness of the border (pixels)', 1, 20),
+        spinRow(settings, 'focus-border-radius', 'Corner Radius',
+            'Match the rounded corners of your windows (0 = square)', 0, 30),
+        rowBorderColor,
+    ];
+    for (const row of borderRows) {
+        groupBorder.add(row);
+        settings.bind('focus-border-enabled', row, 'sensitive', Gio.SettingsBindFlags.GET);
+    }
 
     // ── KEYBINDINGS ────────────────────────────────────────────
     const groupKeys = new Adw.PreferencesGroup({ title: 'Keybindings' });
@@ -173,4 +204,15 @@ function spinRow(settings, key, title, subtitle, lower, upper, step = 1) {
     row.add_suffix(spin);
     row.set_activatable_widget(spin);
     return row;
+}
+
+function colorButton(settings, key) {
+    const button = new Gtk.ColorButton({ use_alpha: true, valign: Gtk.Align.CENTER });
+    const rgba = new Gdk.RGBA();
+    if (rgba.parse(settings.get_string(key)))
+        button.set_rgba(rgba);
+    button.connect('color-set', () => {
+        settings.set_string(key, button.get_rgba().to_string());
+    });
+    return button;
 }

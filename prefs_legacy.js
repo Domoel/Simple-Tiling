@@ -7,7 +7,7 @@
 // ── GLOBAL IMPORTS ────────────────────────────────────────
 "use strict";
 
-const { Gtk, GObject, Gio } = imports.gi;
+const { Gtk, Gdk, GObject, Gio } = imports.gi;
 const ExtensionUtils = imports.misc.extensionUtils;
 
 const SCHEMA_NAME = "org.gnome.shell.extensions.simple-tiling.domoel";
@@ -146,7 +146,7 @@ function buildPrefsWidget() {
     addSpinButtonRow(gapsGrid, settings, "Inner Gap", "inner-gap", 0);
     addSpinButtonRow(gapsGrid, settings, "Outer Gap (horizontal)", "outer-gap-horizontal", 1);
     addSpinButtonRow(gapsGrid, settings, "Outer Gap (vertical)", "outer-gap-vertical", 2);
-    addSpinButtonRow(gapsGrid, settings, "Master Width (%)", "master-ratio", 3);
+    addSpinButtonRow(gapsGrid, settings, "Master Width (%)", "master-ratio", 3, 20, 80);
 
     prefsWidget.add(gapsFrame);
 
@@ -177,6 +177,67 @@ function buildPrefsWidget() {
         0
     );
     prefsWidget.add(behaviorFrame);
+
+    // ── ACTIVE WINDOW BORDER ────────────────────────────────────
+    const borderTitle = new Gtk.Label({
+        label: "<b>Active Window Border</b>",
+        use_markup: true,
+        halign: Gtk.Align.START,
+        visible: true,
+    });
+    const borderFrame = new Gtk.Frame({
+        label_widget: borderTitle,
+        shadow_type: Gtk.ShadowType.NONE,
+        visible: true,
+    });
+    const borderGrid = new Gtk.Grid({
+        margin: 12,
+        column_spacing: 12,
+        row_spacing: 12,
+        visible: true,
+    });
+    borderFrame.add(borderGrid);
+
+    const borderSwitchLabel = new Gtk.Label({
+        label: "Show Active Window Border",
+        halign: Gtk.Align.START,
+        hexpand: true,
+        visible: true,
+    });
+    const borderSwitch = new Gtk.Switch({ halign: Gtk.Align.END, visible: true });
+    settings.bind("focus-border-enabled", borderSwitch, "active", Gio.SettingsBindFlags.DEFAULT);
+    borderGrid.attach(borderSwitchLabel, 0, 0, 1, 1);
+    borderGrid.attach(borderSwitch, 1, 0, 1, 1);
+
+    const borderWidgets = [
+        ...addSpinButtonRow(borderGrid, settings, "Border Width (px)", "focus-border-width", 1, 1, 20),
+        ...addSpinButtonRow(borderGrid, settings, "Corner Radius (px, 0 = square)", "focus-border-radius", 2, 0, 30),
+    ];
+
+    const borderColorLabel = new Gtk.Label({
+        label: "Border Color",
+        halign: Gtk.Align.START,
+        visible: true,
+    });
+    const borderColorBtn = new Gtk.ColorButton({
+        use_alpha: true,
+        halign: Gtk.Align.END,
+        visible: true,
+    });
+    const borderRgba = new Gdk.RGBA();
+    if (borderRgba.parse(settings.get_string("focus-border-color")))
+        borderColorBtn.set_rgba(borderRgba);
+    borderColorBtn.connect("color-set", () => {
+        settings.set_string("focus-border-color", borderColorBtn.get_rgba().to_string());
+    });
+    borderGrid.attach(borderColorLabel, 0, 3, 1, 1);
+    borderGrid.attach(borderColorBtn, 1, 3, 1, 1);
+    borderWidgets.push(borderColorLabel, borderColorBtn);
+
+    for (const widget of borderWidgets)
+        settings.bind("focus-border-enabled", widget, "sensitive", Gio.SettingsBindFlags.GET);
+
+    prefsWidget.add(borderFrame);
 
     // ── EXCEPTIONS ────────────────────────────────────────────
     const exceptTitle = new Gtk.Label({
@@ -319,14 +380,14 @@ function addKeybinding(model, settings, id, desc) {
         [id, desc, key, mods]
     );
 }
-function addSpinButtonRow(grid, settings, desc, key, pos) {
+function addSpinButtonRow(grid, settings, desc, key, pos, lower = 0, upper = 100) {
     const label = new Gtk.Label({
         label: desc,
         halign: Gtk.Align.START,
         visible: true,
     });
     grid.attach(label, 0, pos, 1, 1);
-    const adj = new Gtk.Adjustment({ lower: 0, upper: 100, step_increment: 1 });
+    const adj = new Gtk.Adjustment({ lower, upper, step_increment: 1 });
     const spin = new Gtk.SpinButton({
         adjustment: adj,
         climb_rate: 1,
@@ -336,6 +397,7 @@ function addSpinButtonRow(grid, settings, desc, key, pos) {
     });
     settings.bind(key, spin, "value", Gio.SettingsBindFlags.DEFAULT);
     grid.attach(spin, 1, pos, 1, 1);
+    return [label, spin];
 }
 function addComboBoxRow(grid, settings, desc, key, pos) {
     const label = new Gtk.Label({

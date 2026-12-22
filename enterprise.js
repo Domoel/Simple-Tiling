@@ -5,7 +5,7 @@
 
 
 // ── GLOBAL IMPORTS ───────────────────────────
-const { Meta, Shell, Gio, GLib, Clutter } = imports.gi;
+const { Meta, Shell, Gio, GLib, Clutter, St } = imports.gi;
 const Main = imports.ui.main;
 const ExtensionUtils = imports.misc.extensionUtils;
 
@@ -17,6 +17,9 @@ const WM_SHORTCUT_OVERRIDES = [
     ['org.gnome.mutter.keybindings',     ['toggle-tiled-left', 'toggle-tiled-right']],
     ['org.gnome.desktop.wm.keybindings', ['maximize', 'unmaximize', 'toggle-maximized']],
 ];
+
+const BORDER_COLOR_RE      = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i;
+const DEFAULT_BORDER_COLOR = '#3584e4';
 
 const TILING_DELAY_MS    = 20;   // Change Tiling Window Delay
 const CENTERING_DELAY_MS = 5;    // Change Centered Window Delay
@@ -249,6 +252,118 @@ class InteractionHandler {
     }
 }
 
+// ── FOCUS BORDER ─────────────────────────────────────────
+// Draws a colored frame around the focused tiled or floating window.
+// The frame is a plain St widget in the window group, kept directly
+// above the focused window's actor and sized to its frame rect.
+class FocusBorder {
+    constructor(tiler, settings) {
+        this._tiler      = tiler;
+        this._settings   = settings;
+        this._border     = null;
+        this._window     = null;
+        this._windowIds  = [];
+        this._signals    = [];
+        this._showBorder = false;
+        this._width      = 0;
+    }
+
+    enable() {
+        this._border = new St.Widget({ reactive: false, visible: false });
+        global.window_group.add_child(this._border);
+        this._loadSettings();
+
+        this._connect(this._settings, 'changed', (_s, key) => {
+            if (!key.startsWith('focus-border-')) return;
+            this._loadSettings();
+            this.update();
+        });
+        this._connect(global.display, 'notify::focus-window', () => this._trackFocusWindow());
+        this._connect(global.display, 'restacked', () => this.update());
+        this._connect(global.workspace_manager, 'active-workspace-changed', () => this.update());
+        this._connect(Main.overview, 'showing', () => this.update());
+        this._connect(Main.overview, 'hidden',  () => this.update());
+        this._trackFocusWindow();
+    }
+
+    disable() {
+        this._untrackWindow();
+        this._signals.forEach(([obj, id]) => obj.disconnect(id));
+        this._signals  = [];
+        this._border.destroy();
+        this._border   = null;
+        this._settings = null;
+    }
+
+    _connect(obj, signal, callback) {
+        this._signals.push([obj, obj.connect(signal, callback)]);
+    }
+
+    _loadSettings() {
+        this._showBorder = this._settings.get_boolean('focus-border-enabled');
+        this._width      = this._settings.get_int('focus-border-width');
+        const radius     = this._settings.get_int('focus-border-radius');
+        let color        = this._settings.get_string('focus-border-color').trim();
+        if (!BORDER_COLOR_RE.test(color)) color = DEFAULT_BORDER_COLOR;
+        // The border sits outside the window frame, so its outer radius is
+        // the window's corner radius plus the border width.
+        const outerRadius = radius > 0 ? radius + this._width : 0;
+        this._border.set_style(
+            `border: ${this._width}px solid ${color}; border-radius: ${outerRadius}px;`);
+    }
+
+    _trackFocusWindow() {
+        const win = global.display.get_focus_window();
+        if (win !== this._window) {
+            this._untrackWindow();
+            if (win) {
+                this._window    = win;
+                this._windowIds = [
+                    win.connect('position-changed',   () => this.update()),
+                    win.connect('size-changed',       () => this.update()),
+                    win.connect('notify::minimized',  () => this.update()),
+                    win.connect('notify::fullscreen', () => this.update()),
+                    win.connect('unmanaged',          () => { this._untrackWindow(); this.update(); }),
+                ];
+            }
+        }
+        this.update();
+    }
+
+    _untrackWindow() {
+        if (this._window)
+            this._windowIds.forEach(id => this._window.disconnect(id));
+        this._windowIds = [];
+        this._window    = null;
+    }
+
+    update() {
+        if (!this._showBorder) {
+            this._border.hide();
+            return;
+        }
+        const win   = this._window;
+        const actor = win ? win.get_compositor_private() : null;
+        if (!actor || actor.get_parent() !== global.window_group ||
+            Main.overview.visible ||
+            !this._tiler.isManagedWindow(win) ||
+            !win.located_on_workspace(global.workspace_manager.get_active_workspace()) ||
+            win.minimized || win.is_fullscreen() ||
+            win.get_maximized() === Meta.MaximizeFlags.BOTH) {
+            this._border.hide();
+            return;
+        }
+        // St scales CSS pixels by the UI scale; the frame rect is in stage pixels.
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const w     = this._width * scale;
+        const rect  = win.get_frame_rect();
+        this._border.set_position(rect.x - w, rect.y - w);
+        this._border.set_size(rect.width + 2 * w, rect.height + 2 * w);
+        global.window_group.set_child_above_sibling(this._border, actor);
+        this._border.show();
+    }
+}
+
 // ── TILER ────────────────────────────────────────────────
 class Tiler {
     constructor() {
@@ -278,6 +393,7 @@ class Tiler {
         this._tilingEnabled      = true;
         this._monocleEnabled     = false;
         this._interactionHandler = new InteractionHandler(this);
+        this._focusBorder        = new FocusBorder(this, this.settings);
 
         this._tileTimeoutId      = null;
         this._centerTimeoutIds   = [];
@@ -292,6 +408,7 @@ class Tiler {
         );
         this._connectToWorkspace();
         this._interactionHandler.enable();
+        this._focusBorder.enable();
         this._focusChangedId   = global.display.connect(
             'notify::focus-window', () => this._onFocusChanged()
         );
@@ -308,6 +425,7 @@ class Tiler {
         this._centerTimeoutIds.forEach(id => GLib.source_remove(id));
         this._centerTimeoutIds = [];
 
+        this._focusBorder.disable();
         this._interactionHandler.disable();
         this._disconnectFromWorkspace();
         if (this._wsChangedId) {
@@ -327,7 +445,8 @@ class Tiler {
     }
 
     _onSettingsChanged(key) {
-        if (key === 'wm-shortcut-backup') return;   // owned by InteractionHandler
+        // Keys owned by FocusBorder and InteractionHandler.
+        if (key.startsWith('focus-border-') || key === 'wm-shortcut-backup') return;
         this._innerGap           = this.settings.get_int('inner-gap');
         this._outerGapVertical   = this.settings.get_int('outer-gap-vertical');
         this._outerGapHorizontal = this.settings.get_int('outer-gap-horizontal');
@@ -387,6 +506,11 @@ class Tiler {
             !this._floatedWindows.has(win) &&
             win.get_window_type() === Meta.WindowType.NORMAL
         );
+    }
+
+    // Tiled or user-floated: the windows that get the active window border.
+    isManagedWindow(win) {
+        return this.windows.includes(win) || this._floatedWindows.has(win);
     }
 
     _centerWindow(win) {
@@ -490,6 +614,7 @@ class Tiler {
         this._tileInProgress = true;
         this._tileTimeoutId  = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this._tilingDelay, () => {
             this._tileWindows();
+            this._focusBorder.update();
             this._tileInProgress = false;
             this._tileTimeoutId  = null;
             return GLib.SOURCE_REMOVE;
@@ -497,7 +622,10 @@ class Tiler {
     }
 
     tileNow() {
-        if (!this._tileInProgress) this._tileWindows();
+        if (!this._tileInProgress) {
+            this._tileWindows();
+            this._focusBorder.update();
+        }
     }
 
     _splitLayout(windows, area) {
@@ -594,6 +722,7 @@ class Tiler {
             }
             this.windows = [];
             this._floatedWindows.clear();
+            this._focusBorder.update();
         }
     }
 

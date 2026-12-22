@@ -36,6 +36,7 @@ The extension supports **GNOME Shell 3.38 through 51** across four dedicated bui
 * **Multi-Monitor Support:** Each connected monitor maintains its own independent master/stack layout. Windows stay on their respective monitors without interference.
 * **Monocle Mode:** Switch to a full-screen single-window layout at any time with a keyboard shortcut. Cycle through all tiled windows using the next/previous monocle shortcuts without changing the tile order.
 * **Toggle Tiling:** Enable or disable the entire tiling system on the fly with an assignable keyboard shortcut — without disabling the extension. Re-enabling rescans all open windows and restores the layout automatically.
+* **Active Window Border (optional):** Highlight the focused tiled or floating window with a colored border. Width, color, and corner radius are configurable; the border is off by default.
 * **Float Window:** Temporarily remove any window from the tiling layout with a keyboard shortcut. The window can then be positioned freely. Press the shortcut again to snap it back into the layout.
 * **Configurable New Window Behavior:** Choose whether new windows open as the new master or are appended to the stack.
 * **Interactive Window Swapping:**
@@ -44,7 +45,7 @@ The extension supports **GNOME Shell 3.38 through 51** across four dedicated bui
 * **Interactive Window Focus Switcher:** Move focus between windows with customizable keyboard shortcuts in all four directions.
 * **Exceptions Management:** Exclude specific applications from tiling directly from the preferences window — no file editing required. Exceptions are stored persistently in GSettings and survive extension updates. Excluded windows are automatically centered and kept above all other windows.
 * **Smart Pop-up Handling:** Dialogs, overlay windows, and applications that set the skip-taskbar flag are automatically excluded from tiling.
-* **Simple Settings Panel:** Adjust keybindings, window gaps, master ratio, new window behavior, and exceptions from the GNOME Extensions preferences window.
+* **Simple Settings Panel:** Adjust keybindings, window gaps, master ratio, new window behavior, the active window border, and exceptions from the GNOME Extensions preferences window.
 
 ## Requirements
 
@@ -112,6 +113,16 @@ All keyboard shortcuts are configured in GNOME Settings:
 | Monocle: previous window | *(unset)* |
 
 While Simple Tiling is enabled, GNOME's built-in shortcuts for half-screen tiling (`Super + ←/→`) and maximizing (`Super + ↑/↓`, `Alt + F10`) are turned off so they don't override the swap shortcuts. Your previous settings are restored when the extension is disabled.
+
+#### Active Window Border
+
+Turn on **Show Active Window Border** in the preferences window to draw a colored border around the focused window. It applies to tiled and floating windows, follows the window when it moves or resizes, and is hidden in the overview and for fullscreen or maximized windows.
+
+* **Border Width:** 1 – 20 pixels (default 3).
+* **Border Color:** any color, including transparency (default GNOME blue).
+* **Corner Radius:** match the rounded corners of your windows; 0 draws a square border (default 12).
+
+The border is drawn outside the window, inside the gap between windows. If it covers the edge of neighboring windows, increase the inner and outer gaps.
 
 #### Exceptions
 

@@ -8,7 +8,7 @@
 // ── GLOBAL IMPORTS ────────────────────────────────────────
 // GNOME 40/41 show preferences in a plain GTK 4 window without
 // libadwaita, so this menu is built from GTK widgets only.
-const { Gio, Gtk } = imports.gi;
+const { Gdk, Gio, Gtk } = imports.gi;
 const ExtensionUtils = imports.misc.extensionUtils;
 
 function init() {}
@@ -48,6 +48,23 @@ function buildPrefsWidget() {
     });
     addRow(listBehavior, 'Open new windows as', 'Whether a new window starts as Master or Stack',
         comboNewWindow);
+
+    // ── ACTIVE WINDOW BORDER ───────────────────────────────────
+    const listBorder = addSection(content, 'Active Window Border',
+        'Highlight the focused tiled or floating window with a colored border.');
+    const swBorderEnabled = new Gtk.Switch();
+    settings.bind('focus-border-enabled', swBorderEnabled, 'active', Gio.SettingsBindFlags.DEFAULT);
+    addRow(listBorder, 'Show Active Window Border', null, swBorderEnabled);
+
+    const borderRows = [
+        addRow(listBorder, 'Border Width', 'Thickness of the border (pixels)',
+            spinButton(settings, 'focus-border-width', 1, 20)),
+        addRow(listBorder, 'Corner Radius', 'Match the rounded corners of your windows (0 = square)',
+            spinButton(settings, 'focus-border-radius', 0, 30)),
+        addRow(listBorder, 'Border Color', null, colorButton(settings, 'focus-border-color')),
+    ];
+    for (const row of borderRows)
+        settings.bind('focus-border-enabled', row, 'sensitive', Gio.SettingsBindFlags.GET);
 
     // ── KEYBINDINGS ────────────────────────────────────────────
     const listKeys = addSection(content, 'Keybindings');
@@ -198,4 +215,15 @@ function spinButton(settings, key, lower, upper, step = 1) {
     });
     settings.bind(key, spin, 'value', Gio.SettingsBindFlags.DEFAULT);
     return spin;
+}
+
+function colorButton(settings, key) {
+    const button = new Gtk.ColorButton({ use_alpha: true });
+    const rgba = new Gdk.RGBA();
+    if (rgba.parse(settings.get_string(key)))
+        button.set_rgba(rgba);
+    button.connect('color-set', () => {
+        settings.set_string(key, button.get_rgba().to_string());
+    });
+    return button;
 }
